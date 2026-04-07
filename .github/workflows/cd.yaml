@@ -1,4 +1,4 @@
-# Build Docker image, push to GHCR, optionally deploy to a VM over SSH.
+# Build Docker image, push to GHCR, optionally deploy to the self-hosted runner.
 name: CD
 
 on:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: "Run deploy job after push (requires DEPLOY_* SSH secrets; GHCR uses GITHUB_TOKEN)"
+        description: "Run deploy job after push (pulls image on the self-hosted runner using GITHUB_TOKEN)"
         required: false
         default: false
         type: boolean
@@ -28,7 +28,7 @@ env:
 
 jobs:
   docker-build-push:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     outputs:
       image_repo: ${{ steps.image.outputs.name }}
     steps:
@@ -74,26 +74,25 @@ jobs:
   deploy:
     needs: docker-build-push
     if: github.event_name == 'workflow_dispatch' && (github.event.inputs.deploy == true || github.event.inputs.deploy == 'true')
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     environment: production
     steps:
-      - name: Deploy over SSH
-        uses: appleboy/ssh-action@v1.2.0
-        env:
-          # Same pattern as docker/login-action: actor + GITHUB_TOKEN (no PAT). Token is job-scoped and expires when the job ends.
-          GHCR_USER: ${{ github.actor }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to GitHub Container Registry (for pulling)
+        uses: docker/login-action@v3
         with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          envs: GHCR_USER,GHCR_TOKEN
-          script_stop: true
-          script: |
-            set -euo pipefail
-            IMAGE="${{ env.REGISTRY }}/${{ needs.docker-build-push.outputs.image_repo }}:${{ github.event.inputs.image_tag }}"
-            echo "$GHCR_TOKEN" | docker login ${{ env.REGISTRY }} -u "$GHCR_USER" --password-stdin
-            docker pull "$IMAGE"
-            docker stop gist-api 2>/dev/null || true
-            docker rm gist-api 2>/dev/null || true
-            docker run -d --name gist-api --restart unless-stopped -p 8080:8080 "$IMAGE"
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull and restart container (local on runner)
+        env:
+          IMAGE_REPO: ${{ needs.docker-build-push.outputs.image_repo }}
+          IMAGE_TAG: ${{ github.event.inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          IMAGE="${REGISTRY}/${IMAGE_REPO}:${IMAGE_TAG}"
+          echo "Deploying ${IMAGE}"
+          docker pull "${IMAGE}"
+          docker stop gist-api 2>/dev/null || true
+          docker rm gist-api 2>/dev/null || true
+          docker run -d --name gist-api --restart unless-stopped -p 8080:8080 "${IMAGE}"

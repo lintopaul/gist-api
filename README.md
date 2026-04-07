@@ -43,8 +43,8 @@ Two workflows live under `.github/workflows/`:
 
 | Workflow | When it runs | What it does |
 |----------|----------------|---------------|
-| **CI** (`ci.yml`) | Push and pull requests to `main` or `master` | `gofmt` check, `go vet`, tests with race detector, build `cmd/server` |
-| **CD** (`cd.yml`) | Push to `main`/`master`, tags `v*`, or **Run workflow** manually | Builds the Docker image and pushes it to **GitHub Container Registry** (`ghcr.io/<owner>/<repo>`). Optional SSH deploy when you run the workflow by hand. |
+| **CI** (`ci.yaml`) | Push and pull requests to `main` or `master` | `gofmt` check, `go vet`, tests with race detector, build `cmd/server` |
+| **CD** (`cd.yaml`) | Push to `main`/`master`, tags `v*`, or **Run workflow** manually | Builds the Docker image and pushes it to **GitHub Container Registry** (`ghcr.io/<owner>/<repo>`). Optional restart on your self-hosted runner when you run the workflow by hand. |
 
 ### One-time GitHub configuration
 
@@ -54,7 +54,7 @@ Two workflows live under `.github/workflows/`:
 2. **Packages (GHCR)**  
    After the first successful CD run, open **Packages** (or the workflow run summary), find the published image.  
    Set visibility to **Public** if you want pulls without `docker login`.  
-   If the package stays **private**, the deploy job logs in with **`GITHUB_TOKEN` + `github.actor`** (no PAT). That works when the image belongs to **this same repository** and the workflow has **`packages: write`** (already set in `cd.yml`).
+   If the package stays **private**, the deploy job logs in with **`GITHUB_TOKEN` + `github.actor`** (no PAT). That works when the image belongs to **this same repository** and the workflow has **`packages: write`** (already set in `cd.yaml`).
 
 3. **Branch protection (recommended)**  
    Require the **CI** workflow to pass before merging to `main`.
@@ -63,15 +63,11 @@ Two workflows live under `.github/workflows/`:
    Repository → **Settings** → **Environments** → create `production`.  
    You can add required reviewers or protection rules for the deploy job.
 
-### Secrets for optional SSH deploy
+### Run a deploy (self-hosted)
 
-Create these in **Settings** → **Secrets and variables** → **Actions** (and optionally scope them to the `production` environment):
+No SSH deploy secrets are required. The deploy job runs on your self-hosted EC2 runner and performs `docker pull` / container restart locally.
 
-| Secret | Purpose |
-|--------|---------|
-| `DEPLOY_HOST` | Server hostname or IP (e.g. your Mac on the LAN) |
-| `DEPLOY_USER` | SSH user (your macOS account or a deploy user) |
-| `DEPLOY_SSH_KEY` | Private key (PEM) that can SSH as `DEPLOY_USER` |
+No deploy secrets required for the self-hosted runner.
 
 **GHCR login on the server (no PAT):** The deploy step uses the workflow’s automatic **`GITHUB_TOKEN`** as the registry password and **`github.actor`** (the GitHub user who started the run) as the registry username—the same pattern as `docker/login-action` in the build job. You do **not** create `GHCR_PULL_USER` or `GHCR_PULL_TOKEN`.
 
@@ -81,7 +77,7 @@ Create these in **Settings** → **Secrets and variables** → **Actions** (and 
 - Pull with `GITHUB_TOKEN` is intended for packages **linked to this repo**. If you push the image elsewhere or use a different registry layout, you may need a PAT or a different auth method.
 - **`github.actor`** must be an account that is allowed to read the package (for org-owned private packages, membership/permissions still apply).
 
-**Server prerequisites:** Docker installed, your user in the `docker` group (or use root — less ideal).
+**Server prerequisites:** Docker installed and the self-hosted runner user can run `docker` commands (often by adding it to the `docker` group).
 
 **Run a deploy:** **Actions** → **CD** → **Run workflow** → enable **Run deploy job**, set **Image tag** if needed (default `main` matches the branch tag produced by Docker metadata for `main`).
 
