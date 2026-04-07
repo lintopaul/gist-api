@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: "Run deploy job after push (requires deploy secrets)"
+        description: "Run deploy job after push (requires DEPLOY_* SSH secrets; GHCR uses GITHUB_TOKEN)"
         required: false
         default: false
         type: boolean
@@ -18,6 +18,7 @@ on:
         default: main
         type: string
 
+# GITHUB_TOKEN needs package write to push; it can also authenticate docker pull for the same repo's GHCR package.
 permissions:
   contents: read
   packages: write
@@ -79,8 +80,9 @@ jobs:
       - name: Deploy over SSH
         uses: appleboy/ssh-action@v1.2.0
         env:
-          GHCR_USER: ${{ secrets.GHCR_PULL_USER }}
-          GHCR_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+          # Same pattern as docker/login-action: actor + GITHUB_TOKEN (no PAT). Token is job-scoped and expires when the job ends.
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
@@ -90,9 +92,7 @@ jobs:
           script: |
             set -euo pipefail
             IMAGE="${{ env.REGISTRY }}/${{ needs.docker-build-push.outputs.image_repo }}:${{ github.event.inputs.image_tag }}"
-            if [ -n "${GHCR_TOKEN:-}" ] && [ -n "${GHCR_USER:-}" ]; then
-              echo "$GHCR_TOKEN" | docker login ${{ env.REGISTRY }} -u "$GHCR_USER" --password-stdin
-            fi
+            echo "$GHCR_TOKEN" | docker login ${{ env.REGISTRY }} -u "$GHCR_USER" --password-stdin
             docker pull "$IMAGE"
             docker stop gist-api 2>/dev/null || true
             docker rm gist-api 2>/dev/null || true
