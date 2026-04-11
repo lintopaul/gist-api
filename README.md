@@ -65,7 +65,7 @@ Two workflows live under `.github/workflows/`:
 
 ### Run a deploy (self-hosted)
 
-No SSH deploy secrets are required. The deploy job runs on your self-hosted EC2 runner and performs `docker pull` / container restart locally.
+No SSH deploy secrets are required. The deploy job runs on your self-hosted OrbStack Ubuntu runner and performs `docker pull` / container restart locally.
 
 No deploy secrets required for the self-hosted runner.
 
@@ -77,7 +77,7 @@ No deploy secrets required for the self-hosted runner.
 - Pull with `GITHUB_TOKEN` is intended for packages **linked to this repo**. If you push the image elsewhere or use a different registry layout, you may need a PAT or a different auth method.
 - **`github.actor`** must be an account that is allowed to read the package (for org-owned private packages, membership/permissions still apply).
 
-**Server prerequisites:** Docker installed and the self-hosted runner user can run `docker` commands (often by adding it to the `docker` group).
+**Server prerequisites:** Docker available in OrbStack and the self-hosted runner user can run `docker` commands.
 
 **Run a deploy:** **Actions** → **CD** → **Run workflow** → enable **Run deploy job**, set **Image tag** if needed (default `main` matches the branch tag produced by Docker metadata for `main`).
 
